@@ -40,8 +40,10 @@ Figures are written to `figures/` and tables to `tables/`. The executed notebook
 
 ## Data
 
-- **Formula 1 results, races, lap times, constructors and standings, 2014 to 2024:** Kaggle Formula 1 dataset, stored in `data/`. TODO: add the dataset name, author and licence from its Kaggle page.
-- **Races from 2025 and 2026:** Jolpica-F1 API (https://api.jolpi.ca/ergast/f1/). TODO: add the date the data was downloaded and the usage terms from the Jolpica page.
+- **Formula 1 results, races, lap times, constructors and standings, 2014 to 2024:** Kaggle dataset "Formula 1 World Championship (1950 - 2024)" by Vopani (Rohan Rao) (https://www.kaggle.com/datasets/rohanrao/formula-1-world-championship-1950-2020), originally compiled from the Ergast F1 API, stored in `data/`.
+- Licence: CC0: Public Domain (as stated on the dataset page).
+- **Races from 2025 and 2026:** Jolpica-F1 API (https://api.jolpi.ca/ergast/f1/), downloaded with `src/fetch_jolpica.py` on DATA 20 NOvember.
+- Terms of use: https://github.com/jolpica/jolpica-f1/blob/main/TERMS.md. The files are in `data/external/`.
 - **Cost cap levels:** entered by hand in `data/external/cost_cap.csv`, with the source of each value (FIA Financial Regulations and Formula1.com) in the file itself. The 2026 value (215 million USD) uses a different scope of costs, so it is not comparable with 2021 to 2025.
 
 Cleaning decisions (missing values, renamed teams, minimum laps for the pace measure) are documented in the notebooks where they are made.
