@@ -48,7 +48,7 @@ Cleaning decisions (missing values, renamed teams, minimum laps for the pace mea
 
 ## Reproducibility
 
-No absolute paths are used. The model has no random component, so a rerun gives the same numbers.
+No absolute paths are used. The logistic regression is deterministic, and the bootstrap uses a fixed random seed (0), so a rerun gives the same numbers.
 
 ## AI tool disclosure
 Used Claude (Anthropic) for: debugging file path and kernel errors, code review, and drafting this README. All analysis logic and interpretation written/reviewed by the author.

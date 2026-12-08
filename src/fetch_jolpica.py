@@ -8,7 +8,7 @@ import pandas as pd
 import requests
 
 BASE_URL = "https://api.jolpi.ca/ergast/f1"
-OUT_DIR = Path("AdvanceData/data/external")   # kernel starts from the workspace root
+OUT_DIR = Path(__file__).resolve().parent.parent / "data" / "external"
 
 def get_json(url, params=None, retries=8):
     """GET with a simple retry when the server says 'too many requests' (429)."""
