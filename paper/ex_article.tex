@@ -1,0 +1,556 @@
+% SIAM Article Template
+\documentclass[review,onefignum,onetabnum]{siamart171218}
+
+\input{ex_shared}
+
+% Optional PDF information
+\ifpdf
+\hypersetup{
+  pdftitle={Predicting Formula 1 race winners before and after the cost cap},
+  pdfauthor={Martina Barbero}
+}
+\fi
+
+\begin{document}
+
+\maketitle
+
+% REQUIRED
+\begin{abstract}
+ We ask whether the winner of a Formula 1 race can be predicted from information
+known before the start, and whether a model fitted before the 2021 cost cap still
+works after it. Using 272 races from 2014 to 2026 (5,545 driver-race rows), we fit a
+logistic regression on the starting grid, the recent points and earlier wins of the
+driver, and the recent pace of the team. The model is evaluated season by season
+with an expanding window and compared with a pole-sitter baseline. Its AUC is 0.945
+before the cap and 0.943 after it, and its log-loss is lower than that of the
+baseline in both periods. The post-cap minus pre-cap differences are close to zero,
+with bootstrap intervals over races of about $\pm 0.03$ in AUC, and a model frozen
+in 2020 loses 0.002 AUC on 2021--2024. The data detect no change after 2021, but they
+cannot rule out a small one, and the technical rules of 2022 make it impossible to
+attribute a change to the cap alone.
+\end{abstract}
+
+% REQUIRED
+\begin{keywords}
+  Formula 1, logistic regression, walk-forward evaluation, cost cap, bootstrap
+\end{keywords}
+
+% REQUIRED
+\begin{AMS}
+  62J12, 62P99
+\end{AMS}
+
+\section{Introduction}\label{sec:intro}
+In Formula 1 the starting grid already says much about who will win. In our test
+seasons, ranking drivers by grid position alone gives an AUC of 0.935 in 2017--2020
+and 0.920 in 2021--2024 (Section~\ref{sec:results}). A prediction model is therefore
+interesting for what it adds to the grid, and for whether it keeps working when the
+sport changes.
+
+The sport did change. From 2021 the teams have been limited in how much they can
+spend on developing their cars, and in 2022 new technical regulations changed the cars
+themselves. If these changes altered how races are decided, the link between what is
+known before the start and the winner may have moved, and a model fitted on earlier
+seasons would predict worse. If not, such a model keeps working.
+
+We ask: can we predict who wins a Formula 1 race using only information known before it
+starts, and does a model trained before the 2021 cost cap still work after it? We use
+272 races from 2014 to 2026, with one row for each driver in each race. A logistic
+regression uses the grid position, the recent points and earlier wins of the driver and
+the recent pace of the team. We evaluate it season by season, always training on earlier
+seasons only, and compare it with a pole-sitter baseline. To study the change after
+2021 we compare the two periods with a bootstrap that resamples whole races, fit a model
+with interactions, and apply a model frozen in 2020 to the later seasons.
+
+The model beats the pole-sitter baseline in log-loss both before and after 2021. We
+detect no change in its performance after 2021, and a model fitted on 2014--2020 and left
+unchanged loses only 0.002 AUC on 2021--2024. With about 80 races in each period the
+intervals are wide, so a small change cannot be ruled out, and the 2022 technical rules
+mean that any change could not be assigned to the cap.
+
+Section~\ref{sec:question} states the question and reviews related work,
+Section~\ref{sec:method} describes the method, Section~\ref{sec:data} the data,
+Section~\ref{sec:impl} the implementation and Section~\ref{sec:results} the results.
+Section~\ref{sec:conclusion} concludes, and Appendix~\ref{app:tools} lists the tools
+used.
+
+\section{The research question and the relevant literature}\label{sec:question}
+The question has two parts. First, can the winner of a Formula 1 race be predicted from
+information known before the race starts? Second, does a model fitted on the seasons
+before the 2021 cost cap still work after it? The first part is a prediction problem,
+the second asks whether the relation between the variables and the winner is stable over
+time.
+
+\paragraph{Predicting results}
+Rane~\cite{rane2025} studies the seasons 2014--2024 with a ridge regression whose weights
+decay with time, and evaluates it by walk-forward: each race is predicted using earlier
+races only. The response is the finishing position and the explanatory variables are the
+identities of drivers and constructors. In that study, constructors explain 64.0\% of the
+variance in results. Bell et al.~\cite{bell2016} fit a multilevel model of the points
+scored by drivers from 1950 to 2014 and find that team effects are larger than driver
+effects, and increasingly so over time. This split guides our variables: one describes the
+team (pace), two describe the driver (recent points and earlier wins), and the grid, set
+by qualifying, reflects the speed of the car and of the driver over one lap. We differ from
+these studies in the target, which is the winner of a race, and in asking whether the
+model survives the 2021 change.
+
+\paragraph{Rule changes and competitive balance}
+Mastromarco and Runkel~\cite{mastromarco2009} give an economic model of the frequent rule
+changes in Formula 1 and find support in the seasons 1950--2005: a rule change lowers the
+performance of the teams but improves the competitive balance between them. Judde et
+al.~\cite{judde2013} study 1950--2010 and find that regulation changes raised uncertainty
+about the championship, but not uncertainty about single races or long-term dominance.
+They also examine an earlier agreement to restrict team spending. Petr\'oczy and
+Csat\'o~\cite{petroczy2026} measure competitive balance from 1950 to 2024 with
+ranking-based indicators and link the structural breaks they detect to regulatory changes.
+
+\paragraph{The cost cap}
+We found little work on the cap itself. A master's thesis~\cite{foghsgaard2024} studies
+1998--2023 and finds no evidence that the financial regulations improved competitive
+balance within races, within seasons or between seasons. Its authors stress that the
+technical regulations of 2022 make the effect of the cap hard to isolate, which is the
+same difficulty we face. In the sources we searched, we did not find a study that asks
+whether a model of race winners fitted before the cap still works after it.
+
+\section{The methodology applied}\label{sec:method}
+
+\subsection{Prediction task and features}
+Let $y_{ir}=1$ if driver $i$ wins race $r$ and $y_{ir}=0$ otherwise. We model the
+probability of a win with a logistic regression,
+\begin{equation}\label{eq:logit}
+  \Pr(y_{ir}=1 \mid \mathbf{x}_{ir}) =
+  \frac{1}{1+\exp\{-(\beta_0+\boldsymbol{\beta}^{\top}\mathbf{x}_{ir})\}},
+\end{equation}
+where $\mathbf{x}_{ir}$ has four variables that are known before the race starts:
+\begin{itemize}
+\item \texttt{grid}: the starting position, known once qualifying and any grid
+  penalties are settled. A pit-lane start is counted as position 20;
+\item \texttt{driver\_form3}: the average points scored by the driver in his
+  previous three races (fewer if he has fewer);
+\item \texttt{driver\_wins\_before}: the number of career wins of the driver before
+  race $r$;
+\item \texttt{team\_pace3}: the gap of the driver's constructor to the fastest
+  constructor, in percent, averaged over the constructor's previous three races
+  (over those with a usable pace). The gap in one race is the median lap time of the
+  team divided by the median lap time of the fastest team, minus one. Lower values
+  mean a faster car and 0 means the fastest team.
+\end{itemize}
+Each variable uses only races that took place before race $r$. The variables are
+standardised and missing values are filled with the training median inside the
+model, so that nothing is learned from the season being predicted. The only
+exception is \texttt{driver\_form3} for a driver's first race, which is set to 0
+because there is no history yet. We use the default penalty of the logistic
+regression in scikit-learn (an $L_2$ penalty with $C=1$) and do not tune it.
+As a robustness check we also fit three other sets of variables: the grid alone,
+the grid and \texttt{driver\_form3}, and the four variables plus two more
+(\texttt{driver\_team\_wins\_before} and \texttt{driver\_races\_before}).
+
+\subsection{Chronological evaluation}
+We never split the data at random, because a race of 2019 would then help to predict
+a race of 2018. Breaking the time order can give unrealistic estimates of
+performance~\cite{cerqueira2020}. Instead we use an expanding window. For each test
+season $s$ from 2017 to 2026 the model is fitted on all seasons from 2014 to $s-1$ and
+used to predict the season $s$. The first test season, 2017, is predicted from three
+training seasons.
+
+We report three measures on the rows of the test season:
+\begin{itemize}
+\item the area under the ROC curve (AUC), which is the probability that a randomly
+  chosen winner gets a higher predicted probability than a randomly chosen
+  non-winner (0.5 means no ranking skill, 1 a perfect ranking);
+\item the log-loss,
+  \begin{equation}\label{eq:logloss}
+    \mathrm{LL}=-\frac{1}{N}\sum_{n=1}^{N}\bigl[y_n\log p_n+(1-y_n)\log(1-p_n)\bigr],
+  \end{equation}
+  which penalises confident wrong probabilities (lower is better). It is a strictly
+  proper scoring rule~\cite{gneiting2007};
+\item the top-pick hit rate, the share of races won by the driver with the highest
+  predicted probability.
+\end{itemize}
+The logistic regression gives each driver a probability on his own, so the
+probabilities of the drivers in one race do not sum exactly to one. We use them as
+scores within a race for the top pick, and the AUC and the log-loss are computed on
+all driver-race rows of a season.
+
+\subsection{Baseline}
+The baseline is the pole-sitter. Its probability of a win is the share of wins of
+pole-sitters in the training seasons if the driver starts first, and the share of
+wins of all other drivers otherwise. Its AUC uses the starting position as the
+score (a better position gives a higher score), and its hit rate is the share of
+races won from pole. We also report the log-loss of the model minus the log-loss of
+the baseline, where a negative value means the model is better.
+
+\subsection{Change after 2021}
+We call the test seasons 2017--2020 the pre-cap period (79 races) and 2021--2024
+the post-cap period (90 races). The seasons 2025 and 2026 are reported separately
+because 2026 has new technical rules. We use three tools.
+
+\emph{Difference of out-of-sample performance.} We compute the AUC and log-loss
+of the walk-forward predictions in each period and take the difference between the
+post-cap and the pre-cap period. The confidence interval comes from a
+bootstrap~\cite{efron1993} that resamples whole races, separately in each period,
+because the drivers of one race share one outcome (exactly one winner) and are not
+independent rows.
+
+\emph{Interactions.} Let $\mathrm{post}_r=1$ if the season of race $r$ is 2021 or
+later. With standardised variables $z_{jir}$ we fit
+\begin{equation}\label{eq:interaction}
+  \mathrm{logit}\Pr(y_{ir}=1)=\beta_0+\sum_{j}\beta_j z_{jir}
+  +\gamma\,\mathrm{post}_r+\sum_{j}\delta_j z_{jir}\,\mathrm{post}_r .
+\end{equation}
+A coefficient $\delta_j$ different from zero means that the weight of variable
+$j$ changed after 2021. This model is fitted on 2014--2024 with almost no penalty
+($C=10^6$), so that coefficients are comparable. It describes the sample and is
+not a forecast, so it is not evaluated out of sample. The intervals come from a
+bootstrap that resamples whole races. As robustness checks we repeat it without
+2022, with only 2021 as post-cap season, and without 2023.
+
+\emph{A model frozen before the cap.} We fit the model once on 2014--2020 and use
+it for 2021--2024. We compare its AUC and log-loss with those of the walk-forward
+model on the same races, with a paired bootstrap over races. This answers the
+second part of the research question directly: does a model trained before the
+cap still work after it?
+
+\emph{What the design can and cannot say.} The cost cap started in 2021, and
+new technical regulations started in 2022. With no control group, a change after
+2021 cannot be attributed to the cap, only described. With about 80 races per
+period the intervals are wide, so a result with no significant change means that no
+change was detected, not that there was none. Either result is a finding.
+
+\section{The data set: its source, and how it was cleaned}\label{sec:data}
+\subsection{Sources}
+The races from 2014 to 2024 come from the Kaggle data set
+``Formula 1 World Championship (1950 - 2024)'' by Vopani (Rohan Rao)
+\cite{kaggle_f1}, which is compiled from the Ergast F1 API and released under CC0.
+We use the tables of race results, races, drivers, constructors, lap times and
+constructor standings. Races from 2025 and 2026 were downloaded from the Jolpica-F1
+API \cite{jolpica} on 20 November 2026 with \texttt{src/fetch\_jolpica.py}; the 2026
+season was therefore incomplete (20 races). The cost cap levels were entered by
+hand from the FIA Financial Regulations and Formula1.com; the source of each value
+is stored next to it in \texttt{data/external/cost\_cap.csv}. The 2026 value uses a
+different scope of costs and is not comparable with 2021 to 2025.
+
+\subsection{Unit of observation and size}
+One row is one driver in one race. The final table has 5\,545 rows and 272 races,
+and each race has exactly one winner, so the winning rate is 4.9\%. The 2014 to
+2024 part (228 races, 4\,626 rows) is the sample planned in the project proposal;
+2025 and 2026 were added to have more seasons after the 2022 regulation change.
+
+\begin{table}[htbp]
+\centering
+\caption{Races and driver-race rows by period.}
+\label{tab:size}
+\begin{tabular}{lrr}
+\toprule
+Period & Races & Rows \\
+\midrule
+2014--2020 (before the cap) & 138 & 2\,827 \\
+2021--2024 (cap in force)   & 90  & 1\,799 \\
+2025                        & 24  & 479 \\
+2026 (to 20 November)       & 20  & 440 \\
+\midrule
+Total                       & 272 & 5\,545 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Cleaning}
+The raw Kaggle files cover the whole championship from 1950 to 2024 (for example
+26\,759 result rows and 589\,081 laps). We keep the whole history when the features
+are built, so that a driver or a team in 2014 has a past, and restrict the analysis
+to the seasons 2014 to 2026. Most missing values in the raw files are in columns we
+do not use, such as the dates and times of practice and qualifying sessions.
+The model table is built from the results, races, drivers, constructors and lap
+times. The constructor standings (2014 to 2024 only) are used just in the
+descriptive analysis: the final points of each team and season, and the ranking of
+the three strongest teams before 2021 (Mercedes, Ferrari and Red Bull), whose pace
+is compared with the other teams. The model does not use them. The main steps are:
+\begin{enumerate}
+\item Races are identified by year $\times 100$ plus round, and the lap times are
+  merged with the race results on race and driver, which gives every lap a
+  constructor.
+\item Constructors that changed name or owner are treated as one team, for example
+  Force India, Racing Point and Aston Martin, or Toro Rosso, AlphaTauri and RB F1
+  Team. There are five such groups; the mapping is in \texttt{src/data\_prep.py}.
+\item The first lap of each race is dropped because it is a standing start. For each
+  team and race we take the median lap time. A team with fewer than 10 laps in a
+  race has no representative pace (early retirement, red flag) and is left out for
+  that race.
+\item A grid position of 0 in the Kaggle files (pit-lane start) is set to 20.
+\end{enumerate}
+In the final table (2014 to 2026), \texttt{team\_pace3} is missing in 4 rows, where
+a team has no earlier race with a usable pace, and \texttt{driver\_form3} is
+missing in 44 rows, the first race of each driver. In the model, a missing
+\texttt{driver\_form3} is set to 0 and a missing \texttt{team\_pace3} is replaced by
+the training median. Every predictor is computed from earlier races only
+(section~\ref{sec:method}).
+
+\section{The implementation}\label{sec:impl}
+The code is in a public GitHub repository. Each stage of the work is one notebook
+that runs from top to bottom in a fresh kernel, and the code used by more than one
+notebook is in Python modules in \texttt{src/} (Table~\ref{tab:notebooks}).
+Figures are written to \texttt{figures/} and tables to \texttt{tables/}, so every
+figure and table of this paper comes from code in the repository.
+
+\begin{table}[htbp]
+\centering
+\caption{Notebooks, in the order in which they run.}
+\label{tab:notebooks}
+\begin{tabular}{@{}cp{3.9in}@{}}
+\toprule
+Notebook & Stage \\
+\midrule
+01 & Checks of the raw files, final standings, competitiveness over the seasons, cost cap levels \\
+04 & Builds the driver-by-race table with the pre-race variables (\texttt{src/data\_prep.py}) \\
+02 & Pace gap between the strongest teams and the rest \\
+03 & Exploratory analysis: winners, and wins by driver and season \\
+05 & Walk-forward logistic regression, pole-sitter baseline, change after 2021 (bootstrap, interactions, frozen model) \\
+06 & Win probabilities of all drivers in a chosen race (\texttt{src/prediction.py}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The main modules are \texttt{data\_prep.py} (model table), \texttt{modeling.py}
+(fit, walk-forward evaluation, bootstrap and interactions), \texttt{frozen\_model.py}
+(model frozen in 2020), \texttt{competitiveness.py}, \texttt{plots.py} and
+\texttt{fetch\_jolpica.py} (download of 2025 and 2026). The file \texttt{main.py}
+is an optional launcher that runs the six notebooks in the order of
+Table~\ref{tab:notebooks}. All paths are relative to the repository, and the
+random numbers of the bootstrap use a fixed seed (0), so a rerun gives the same
+results. The whole analysis runs in the Nuvolos workspace (1 vCPU, 4~GB of memory,
+Python 3.12) in about one minute, of which about 35 seconds are for notebook 05.
+The list of packages is in \texttt{requirements.txt}, and the README gives the
+order in which to run the code.
+
+\section{Results}\label{sec:results}
+Unless stated otherwise, intervals are 95\% percentile intervals from a bootstrap
+that resamples whole races. The number of resamples is 500 for the post-cap minus
+pre-cap differences, 2000 for the comparison with the baseline, 1000 for the frozen
+model and 300 for the interaction model, except for the two repetitions of the
+interaction model with 1000 resamples.
+
+\subsection{Walk-forward performance and the pole-sitter baseline}
+Table~\ref{tab:periods} gives the averages of the seasonal results.
+The model ranks drivers well: the AUC is 0.945 in the pre-cap period and 0.943
+in the post-cap period, against 0.935 and 0.920 for the pole-sitter. Its
+log-loss is lower than that of the baseline in both periods, by 0.042 (interval
+$[-0.062,\,-0.022]$) before the cap and by 0.037 ($[-0.056,\,-0.019]$) after it.
+The baseline gives only two probabilities, one for the pole-sitter and one for
+all other drivers, so it is a weak benchmark. A logistic regression on the grid
+alone is stricter (AUC 0.935 and 0.920, log-loss 0.119 and 0.129 in the two
+periods), and the four variables improve on it by 0.010 and 0.023 AUC.
+
+The top pick wins about one race in two (0.536 and 0.534), against 0.499 and
+0.512 for the pole-sitter. With 17 to 24 races per season this rate is noisy: it
+goes from 0.364 in 2022 to 0.818 in 2023. In 2025 and 2026 the model has no
+detectable advantage over the baseline: the log-loss differences are $-0.022$
+($[-0.056,\,0.012]$) and $0.003$ ($[-0.035,\,0.040]$), and the pole-sitter
+wins more often than the model's top pick (0.667 and 0.700 against 0.458 and
+0.500, on 24 and 20 races).
+
+\begin{table}[htbp]
+\centering
+\caption{Walk-forward results by period (average of the seasonal values). Pole is
+the pole-sitter baseline; the last two columns give the share of races won by the
+model's top pick and by the pole-sitter.}
+\label{tab:periods}
+{\small
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{2}{c}{AUC} & \multicolumn{2}{c}{Log-loss} & \multicolumn{2}{c}{Races won} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Period & Model & Pole & Model & Pole & Top pick & Pole \\
+\midrule
+2017--2020 (79 races) & 0.945 & 0.935 & 0.110 & 0.151 & 0.536 & 0.499 \\
+2021--2024 (90 races) & 0.943 & 0.920 & 0.111 & 0.148 & 0.534 & 0.512 \\
+2025 (24 races)       & 0.969 & 0.971 & 0.097 & 0.119 & 0.458 & 0.667 \\
+2026 (20 races)       & 0.942 & 0.938 & 0.107 & 0.104 & 0.500 & 0.700 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{metrics_by_season}
+\caption{Walk-forward AUC (top) and log-loss (bottom) of the logistic regression and of the pole-sitter baseline for each test season from 2017 to 2026. The vertical lines mark the start of the cost cap (2021) and of the new technical rules (2022).}
+\label{fig:metrics}
+\end{figure}
+
+\subsection{Change after 2021}
+Table~\ref{tab:prepost} shows the post-cap minus pre-cap difference of the
+out-of-sample results. For the four-variable model the AUC changes by $-0.002$
+and the log-loss by $+0.001$, and both intervals contain zero by a wide margin
+(about $\pm 0.03$ for the AUC). The same holds for the other sets of variables.
+The differences between seasons inside a period are larger than the difference
+between periods: the AUC goes from 0.924 to 0.982 within the post-cap period.
+We therefore find no detectable change after 2021, but with 79 and 90 races
+the test cannot rule out a change of the size of a few hundredths of AUC.
+
+\begin{table}[htbp]
+\centering
+\caption{Post-cap minus pre-cap difference of the walk-forward AUC and log-loss,
+with 95\% bootstrap intervals over races.}
+\label{tab:prepost}
+{\small
+\begin{tabular}{lcccc}
+\toprule
+Variables & $\Delta$AUC & Interval & $\Delta$log-loss & Interval \\
+\midrule
+Four variables (main)  & $-0.002$ & $[-0.030,\,0.030]$ & $0.001$  & $[-0.024,\,0.023]$ \\
+Six variables          & $-0.002$ & $[-0.029,\,0.030]$ & $0.000$  & $[-0.024,\,0.024]$ \\
+Grid and driver form   & $-0.001$ & $[-0.029,\,0.029]$ & $-0.001$ & $[-0.023,\,0.019]$ \\
+Grid only              & $-0.016$ & $[-0.052,\,0.023]$ & $0.010$  & $[-0.015,\,0.034]$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{pre_post_differences}
+\caption{Difference between the post-cap (2021--2024) and the pre-cap (2017--2020) period in AUC (left) and log-loss (right), for each set of variables. Points are estimates and bars are 95\% bootstrap intervals over races. ``4 features'' is the main model.}
+\label{fig:prepost}
+\end{figure}
+
+\subsection{A model frozen before the cap}
+Table~\ref{tab:frozen} compares a model fitted once on 2014--2020 with the
+walk-forward model on the same races. For 2021 the two are identical by
+construction, since both are trained on 2014--2020. Over 2021--2024 the AUC is
+0.941 for the frozen model and 0.943 for the walk-forward model, and the
+log-loss is 0.112 and 0.111. The difference (frozen minus walk-forward) is
+$-0.002$ AUC ($[-0.004,\,0.000]$) and $+0.001$ log-loss ($[0.000,\,0.003]$). The
+retrained model is slightly better, but the gain is tiny, and it also comes with
+up to three more seasons of training data, so it cannot be read as a change in the
+relations between the variables and the winner. A model trained before the cost
+cap still works after it.
+
+\begin{table}[htbp]
+\centering
+\caption{Model fitted once on 2014--2020 (frozen) and model refitted every season
+(walk-forward), on the same races.}
+\label{tab:frozen}
+{\small
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{AUC} & \multicolumn{2}{c}{Log-loss} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Season & Frozen & Walk-forward & Frozen & Walk-forward \\
+\midrule
+2021 & 0.934 & 0.934 & 0.124 & 0.124 \\
+2022 & 0.922 & 0.924 & 0.127 & 0.126 \\
+2023 & 0.977 & 0.982 & 0.078 & 0.074 \\
+2024 & 0.929 & 0.932 & 0.120 & 0.120 \\
+2021--2024 & 0.941 & 0.943 & 0.112 & 0.111 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Weights and interactions}
+Table~\ref{tab:interactions} gives the weights of the model in
+equation~\eqref{eq:interaction}, fitted on 2014--2024 with standardised
+variables. A weight is the change of the log-odds of a win for a one standard
+deviation change of the variable. A worse grid position lowers the chance of
+winning ($-3.31$, interval $[-4.93,\,-1.98]$), while the recent points of the
+driver ($0.48$) and his earlier wins ($0.34$) raise it. The pace of the team has
+a weight close to zero ($-0.19$, $[-1.46,\,0.20]$), once the grid is in the model.
+
+None of the interactions with the cost cap period is clearly different from zero
+except one. The weight of the driver's recent points is higher after 2021 by
+$0.56$ ($[0.13,\,1.11]$). This result is fragile: it is almost the same without
+2022 ($0.59$, $[0.10,\,1.19]$) but it falls to $0.20$ ($[-0.28,\,0.73]$) without
+2023, and it is $-0.03$ ($[-0.66,\,0.88]$) when only 2021 is the post-cap season.
+With five terms tested, one interval that excludes zero is not surprising. The
+other four intervals contain zero in every version we ran (the interval of the
+interaction of earlier wins ends exactly at 0.00 in the full sample, and at 0.01
+with 1000 resamples). Because the cap and the 2022 technical regulations start
+within a year of each other, even a clear change could not be assigned to the cap.
+
+\begin{table}[htbp]
+\centering
+\caption{Weights of the standardised variables and of their interactions with the post-cap indicator (2014--2024), with 95\% bootstrap intervals over races (300 resamples).}
+\label{tab:interactions}
+{\small
+\begin{tabular}{lcc}
+\toprule
+Term & Weight & Interval \\
+\midrule
+Grid                           & $-3.31$ & $[-4.93,\,-1.98]$ \\
+Driver form (three races)      & $0.48$  & $[0.15,\,0.73]$ \\
+Driver wins before             & $0.34$  & $[0.15,\,0.55]$ \\
+Team pace (three races)        & $-0.19$ & $[-1.46,\,0.20]$ \\
+Grid $\times$ post             & $1.12$  & $[-0.98,\,3.10]$ \\
+Driver form $\times$ post      & $0.56$  & $[0.13,\,1.11]$ \\
+Driver wins before $\times$ post & $-0.25$ & $[-0.52,\,0.00]$ \\
+Team pace $\times$ post        & $-0.09$ & $[-1.50,\,1.54]$ \\
+Post-cap indicator             & $0.92$  & $[-1.49,\,3.35]$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{coefficients}
+\caption{Weights of the model with interactions (Table~\ref{tab:interactions}), fitted on 2014--2024. Points are estimates in log-odds per standard deviation of the variable, bars are 95\% bootstrap intervals over races. ``Change after 2021'' is the interaction with the post-cap indicator.}
+\label{fig:coef}
+\end{figure}
+
+\subsection{Which variables matter}
+Adding recent points to the grid is what improves the prediction: the AUC in the
+two periods goes from 0.935 and 0.920 (grid only) to 0.946 and 0.943, and the
+log-loss from 0.119 and 0.129 to 0.111 and 0.109. The other variables add nothing
+we can see. The four-variable model has an AUC of 0.945 and 0.943, and the
+six-variable model 0.946 and 0.944, so the pace of the team and the earlier wins
+of the driver do not help beyond the grid and the driver's form. A possible
+reason is that the grid already carries the speed of the car, since it is set by
+qualifying, but we did not test this.
+
+\section{Conclusion}\label{sec:conclusion}
+We asked whether the winner of a Formula 1 race can be predicted from information
+known before the start, and whether a model fitted before the 2021 cost cap still
+works after it.
+
+The first answer is yes, within limits. A logistic regression on the grid, the recent
+points and earlier wins of the driver and the recent pace of the team reaches an
+out-of-sample AUC of about 0.94 and a lower log-loss than the pole-sitter baseline,
+both in 2017--2020 and in 2021--2024. Most of the information is in the grid. The
+recent points of the driver add 0.010 and 0.023 AUC to it in the two periods, while the
+pace of the team and the earlier wins add nothing we can see. The top pick wins about
+one race in two, and in 2025 and 2026 the model has no detectable advantage over the
+pole-sitter.
+
+The second answer is that we detect no change after 2021. The AUC difference between
+the two periods is $-0.002$ ($[-0.030,\,0.030]$), and a model fitted on 2014--2020 and
+left unchanged loses only 0.002 AUC on 2021--2024 compared with a model refitted every
+season. One interaction, between the recent points of the driver and the post-cap
+period, has an interval that excludes zero, but it disappears when 2023 is removed.
+A model trained before the cap still works after it.
+
+These results come with limits. There is no control group, and the new technical rules
+of 2022 started one year after the cap, so a change could not be attributed to the cap
+even if we had found one. With about 80 races per period the intervals are wide, and
+a change of a few hundredths of AUC cannot be excluded. The points system changed
+during the period, which can affect the driver form variable. The probabilities of the
+drivers of one race do not sum to one, the interaction model is fitted on the whole
+sample and is not a forecast, five interaction terms were tested without correction,
+and the 2026 season is incomplete. A model that gives each race a single set of
+probabilities, and a measure of team pace that does not depend on the start of the
+race, are natural next steps.
+
+\appendix
+\section{Declaration of tools used}\label{app:tools}
+\paragraph{AI tools}
+Used Claude (Anthropic) for: debugging file path and kernel errors, code review, and drafting this README. All analysis logic and interpretation written/reviewed by the author.
+Apart from calls to software libraries, I did not copy code from other sources.
+The cost cap levels in \texttt{data/external/cost\_cap.csv} were entered by hand and
+checked by me against the FIA Financial Regulations and Formula1.com.
+
+\paragraph{Other tools}
+The analysis uses Python 3.12 and the packages listed in \texttt{requirements.txt},
+run in Jupyter notebooks on the Nuvolos workspace. The code is versioned with Git
+and GitHub. The paper is written in \LaTeX{} on Overleaf with the SIAM article
+template (\texttt{siamart171218}). The data come from the Kaggle data
+set~\cite{kaggle_f1} and the Jolpica-F1 API~\cite{jolpica}.
+
+\bibliographystyle{siamplain}
+\bibliography{references}
+\end{document}

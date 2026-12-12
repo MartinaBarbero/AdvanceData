@@ -1,0 +1,21 @@
+% Packages and macros shared by the paper
+\usepackage{amsfonts}
+\usepackage{graphicx}
+\usepackage{epstopdf}
+\usepackage{booktabs}
+\ifpdf
+  \DeclareGraphicsExtensions{.eps,.pdf,.png,.jpg}
+\else
+  \DeclareGraphicsExtensions{.eps}
+\fi
+
+% Add a serial/Oxford comma by default.
+\newcommand{\creflastconjunction}{, and~}
+\setlength{\emergencystretch}{3em}
+% Running headers and PDF metadata
+\headers{Predicting Formula 1 winners before and after the cost cap}{MARTINA BARBERO}
+
+\title{Predicting Formula 1 race winners before and after the cost cap}
+
+\author{MARTINA BARBERO\thanks{HEC Lausanne, University of Lausanne, Switzerland
+  (\email{martina.barbero@unil.ch}).}}
