@@ -27,14 +27,14 @@ It executes the notebooks in `notebooks/` one after the other. You can also open
 | 2 | `04_model_table.ipynb` | Builds the driver-by-race table with the pre-race features |
 | 3 | `02_pace_gap_analysis.ipynb` | Team pace gap to the fastest team, strongest teams against the rest |
 | 4 | `03_exploratory_analysis.ipynb` | Winners and wins by driver and season |
-| 5 | `05_walk_forward.ipynb` |Fits the logistic regression season by season, compares it with the pole-sitter baseline, and tests whether anything changes after 2021 (race-level bootstrap) |
+| 5 | `05_walk_forward.ipynb` | Fits the logistic regression season by season, compares it with the pole-sitter baseline, and tests whether anything changes after 2021 (race-level bootstrap) |
 | 6 | `06_race_prediction.ipynb` | Win probabilities for all drivers of a chosen race |
 
 Code used in more than one notebook is in `src/`.
 
 ## Time and output
 
-The whole pipeline takes about 1 minute in the Nuvolos workspace (notebook 05 is the slowest, around 30 seconds). No resource beyond the workspace is needed.
+The whole pipeline takes about 1 minute in the Nuvolos workspace (notebook 05 is the slowest, around 35 seconds). No resource beyond the workspace is needed.
 
 Figures are written to `figures/` and tables to `tables/`. The executed notebooks keep their outputs, so they can be read without rerunning.
 
@@ -52,3 +52,7 @@ No absolute paths are used. The logistic regression is deterministic, and the bo
 
 ## AI tool disclosure
 Used Claude (Anthropic) for: debugging file path and kernel errors, code review, and drafting this README. All analysis logic and interpretation written/reviewed by the author.
+
+## Paper
+
+The paper is in `paper/`: the LaTeX sources (`ex_article.tex`, `ex_shared.tex`, `references.bib` and the SIAM class files) and the compiled PDF `paper.pdf`. The three figures in the paper are copies of the figures produced by notebook 05 in `figures/`.
