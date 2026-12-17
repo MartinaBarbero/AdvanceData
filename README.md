@@ -16,6 +16,7 @@ One command runs everything, in the right order:
 
 ```
 cd /files/AdvanceData
+pip install -r requirements.txt
 python main.py
 ```
 
